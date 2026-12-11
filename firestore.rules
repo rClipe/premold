@@ -1,0 +1,162 @@
+rules_version = '2';
+
+// PréMold 1.0 — Firestore Security Rules (Passo 1: isolamento multi-tenant)
+// Modelo de dados observado no index.html:
+//   empresas/{uid}/dados/principal                 -> documento principal do tenant
+//   empresas/{uid}/dados/principal/{secao}/{id}    -> secoes: insumos, produtos,
+//                                                    receitas, producoes, despesas,
+//                                                    categorias, movimentacoes,
+//                                                    usuarios, auditoria, sync_ops
+//   empresas/{uid}/meta/conta                     -> plano, expiraEm, bloqueada
+//   codigos/{codigo}                              -> lookup publico de login
+//                                                    { uid, empresa, loginAliases }
+//   clientes/{uid}                                -> indice do painel Master
+//   funcionarios/{authUid}                        -> { empresaUid, nome, ativo, role }
+//
+// Principios:
+//   1. Ninguem le nada por padrao (deny-by-default).
+//   2. Gerente: so acessa o tenant cujo UID e o seu proprio (request.auth.uid).
+//   3. Funcionario: so acessa o tenant indicado no seu documento
+//      funcionarios/{seuUid}, e somente se ativo == true.
+//   4. Conta bloqueada (meta/conta.bloqueada == true) perde leitura e escrita
+//      no tenant, mesmo para o gerente. O bloqueio passa a valer no servidor,
+//      nao so na tela de login.
+//   5. Master: identificado pelo e-mail rcskull@outlook.com. So ele lista
+//      todos os clientes e escreve meta/conta (plano, expiracao, bloqueio).
+//      TODO (Passo 1b): trocar o e-mail fixo por custom claim "master"
+//      no Firebase Auth, para nao depender de um e-mail literal nas regras.
+//   6. Expiracao (expiraEm) continua sendo aplicada na tela de login.
+//      Para aplicar tambem nas regras, migrar expiraEm de string
+//      "YYYY-MM-DD" para Timestamp (ver TODO no fim do arquivo).
+//      Ate la, um cliente com assinatura vencida mas nao bloqueada ainda
+//      consegue ler/escrever se manipular o app — por isso o fluxo de
+//      cobranca deve sempre marcar bloqueada=true junto com o vencimento.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isMaster() {
+      return isSignedIn()
+        && request.auth.token.email == 'rcskull@outlook.com';
+    }
+
+    function isFuncionarioAtivoDaEmpresa(uid) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/funcionarios/$(request.auth.uid))
+        && get(/databases/$(database)/documents/funcionarios/$(request.auth.uid)).data.empresaUid == uid
+        && get(/databases/$(database)/documents/funcionarios/$(request.auth.uid)).data.ativo == true;
+    }
+
+    function isGerenteDono(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Gerente dono do tenant OU funcionario ativo daquela empresa.
+    function podeAcessarTenant(uid) {
+      return isGerenteDono(uid) || isFuncionarioAtivoDaEmpresa(uid);
+    }
+
+    // Conta bloqueada perde acesso, mesmo para o dono.
+    function tenantNaoBloqueado(uid) {
+      let meta = get(/databases/$(database)/documents/empresas/$(uid)/meta/conta);
+      return !meta.exists() || meta.data.get('bloqueada', false) != true;
+    }
+
+    function podeLerEscreverTenant(uid) {
+      return podeAcessarTenant(uid) && tenantNaoBloqueado(uid);
+    }
+
+    // ---- Dados operacionais do tenant (documento principal + secoes) ----
+    match /empresas/{uid}/dados/principal {
+      allow read, write: if podeLerEscreverTenant(uid);
+    }
+
+    match /empresas/{uid}/dados/principal/{secao}/{docId} {
+      allow read, write: if podeLerEscreverTenant(uid);
+    }
+
+    match /empresas/{uid}/dados/principal/{secao} {
+      // Listas/paginacao das secoes (o app faz getDocs por secao).
+      allow read: if podeLerEscreverTenant(uid);
+      allow write: if false;
+    }
+
+    // ---- Meta da conta (plano, expiracao, bloqueio) ----
+    match /empresas/{uid}/meta/conta {
+      // Gerente e funcionarios podem LER a propria meta (o app mostra
+      // plano/expiracao na tela); ninguem do tenant pode ESCREVER.
+      allow read: if podeAcessarTenant(uid);
+      allow write: if isMaster();
+    }
+
+    // ---- Lookup publico de login por codigo da empresa ----
+    // Precisa ser legivel antes do login do funcionario (para resolver
+    // codigo -> alias de login), por isso allow read sem autenticacao.
+    // O documento contem SOMENTE: uid da empresa, nome da empresa e
+    // loginAliases (alias opaco -> e-mail derivado). Nunca gravar aqui
+    // senha, hash, lista de funcionarios ou dados operacionais.
+    match /codigos/{codigo} {
+      allow read: if true;
+      // Escrever: somente o gerente dono do tenant apontado no documento
+      // (criacao do codigo e inclusao de alias de funcionario), ou o Master.
+      allow create: if isSignedIn()
+        && (request.resource.data.uid == request.auth.uid || isMaster());
+      allow update: if isSignedIn()
+        && (resource.data.uid == request.auth.uid || isMaster())
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if isMaster();
+    }
+
+    // ---- Indice de clientes (painel Master) ----
+    match /clientes/{uid} {
+      // Gerente le/escreve SOMENTE o proprio registro.
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid;
+      // Listar todos os clientes: somente o Master.
+      allow list: if isMaster();
+      allow delete: if isMaster();
+    }
+
+    // ---- Vinculo de funcionarios ----
+    match /funcionarios/{authUid} {
+      // O proprio funcionario le o seu vinculo (o app confere ativo/empresa).
+      allow get: if isSignedIn() && request.auth.uid == authUid;
+      // Gerente da empresa le os funcionarios dela; Master le todos.
+      allow read: if isMaster()
+        || (isSignedIn()
+            && resource.data.empresaUid == request.auth.uid);
+      // Criar/desativar funcionario: gerente da empresa ou Master.
+      // O documento criado precisa apontar para a empresa do gerente.
+      allow create: if isSignedIn()
+        && (request.resource.data.empresaUid == request.auth.uid || isMaster());
+      allow update: if isSignedIn()
+        && (resource.data.empresaUid == request.auth.uid || isMaster())
+        && request.resource.data.empresaUid == resource.data.empresaUid;
+      allow delete: if isMaster();
+    }
+
+    // ---- Qualquer outro caminho: negado ----
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+// TODO (Passo 1b):
+//   1. Migrar meta/conta.expiraEm de string "YYYY-MM-DD" para Timestamp e
+//      somar a checagem de expiracao em tenantNaoBloqueado():
+//        meta.data.expiraEm == null || request.time < meta.data.expiraEm
+//      Ate la, o vencimento so vale na tela de login; o bloqueio (bloqueada)
+//      ja vale no servidor com estas regras.
+//   2. Trocar isMaster() por custom claim (request.auth.token.master == true)
+//      atribuida via Admin SDK / Cloud Function ao criar o acesso Master.
+//   3. Rodar os testes de isolamento (ver CHECKLIST_ISOLAMENTO.md):
+//      gerente A nao le empresas/B; funcionario inativo nao le nada;
+//      funcionario da empresa A nao le empresas/B; anonimo nao le nada;
+//      Master lista clientes; gerente nao lista clientes.
