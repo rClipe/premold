@@ -5443,7 +5443,7 @@ function renderDash() {
   el('d-rank').innerHTML=rank.slice(0,6).map(p=>`<div class="ri"><span class="rn">${esc(p.nome)}</span><span class="rv">${fR(p.custo)}/un</span></div>`).join('')||'<div class="empty-state">Sem produções no período</div>';
 
   const prodsOrdenadas=[...prodsP].sort((a,b)=>(b.data||'').localeCompare(a.data||'')).slice(0,10);
-  el('d-ult').innerHTML=prodsOrdenadas.map(p=>{const pr=DB.produtos.find(x=>Number(x.id)===Number(p.pId));const mg=Number(p.qtd)>0?round2((Number(p.vendaPeca||0)*Number(p.qtd||0)-Number(p.custoInsTotal||0)-Number(p.custoMODia||0))/Number(p.qtd)):0;return `<div class="ri"><div><div class="rn">${pr?.nome||'?'}</div><div style="font-size:.65rem;color:var(--tx3)">${p.data} · ${p.qtd} un</div></div><span class="${mg>=0?'lucro':'prejuizo'}">${fR(mg)}/un</span></div>`;}).join('')||'<div class="empty-state">Sem produções no período</div>';
+  el('d-ult').innerHTML=prodsOrdenadas.map(p=>{const pr=DB.produtos.find(x=>Number(x.id)===Number(p.pId));const mg=Number(p.qtd)>0?round2((Number(p.vendaPeca||0)*Number(p.qtd||0)-Number(p.custoInsTotal||0)-Number(p.custoMODia||0))/Number(p.qtd)):0;return `<div class="ri"><div><div class="rn">${esc(pr?.nome||'?')}</div><div style="font-size:.65rem;color:var(--tx3)">${p.data} · ${p.qtd} un</div></div><span class="${mg>=0?'lucro':'prejuizo'}">${fR(mg)}/un</span></div>`;}).join('')||'<div class="empty-state">Sem produções no período</div>';
 
   const al=DB.insumos.filter(i=>(i.est||0)<=(i.min||0)&&i.nome!=='Mão de Obra');
   el('d-est').innerHTML=al.length?al.map(i=>`<div class="al ale" style="margin-bottom:4px">⚠ <strong>${esc(i.nome)}</strong> — ${fN(i.est||0)}/${fN(i.min||0)} ${i.un}</div>`).join(''):'<div class="al alo">✓ Todos os insumos estão OK</div>';
@@ -6010,7 +6010,7 @@ function renderHist() {
     const cls = (p.lucroPeca || 0) >= 0 ? 'lucro' : 'prejuizo';
     return `<tr>
       <td>${p.data}</td>
-      <td><strong>${pr?.nome || '?'}</strong></td>
+      <td><strong>${esc(pr?.nome || '?')}</strong></td>
       <td class="tm">${p.qtd}</td>
       <td class="tm">${fR(p.custoInsPeca)}</td>
       <td class="tm">${fR(p.custoMOPeca)}</td>
@@ -7291,7 +7291,7 @@ function gerarRelPDF() {
     const lucro=round2(v.rec-custo), custoUn=v.qtd>0?round2(custo/v.qtd):0;
     const vendaUn=v.qtd>0?round2(v.rec/v.qtd):0, lucroUn=round2(vendaUn-custoUn);
     const mg=vendaUn>0?round2(lucroUn/vendaUn*100):0;
-    return `<tr><td>${pr?.nome||'?'}</td><td>${fN(v.qtd)}</td><td>${fR(custoUn)}</td><td>${fR(vendaUn)}</td><td class="${lucroUn>=0?'ok':'bad'}">${fR(lucroUn)}</td><td class="${mg>=20?'ok':mg>=0?'warn':'bad'}">${mg.toFixed(1)}%</td><td class="${lucro>=0?'ok':'bad'}">${fR(lucro)}</td></tr>`;
+    return `<tr><td>${esc(pr?.nome||'?')}</td><td>${fN(v.qtd)}</td><td>${fR(custoUn)}</td><td>${fR(vendaUn)}</td><td class="${lucroUn>=0?'ok':'bad'}">${fR(lucroUn)}</td><td class="${mg>=20?'ok':mg>=0?'warn':'bad'}">${mg.toFixed(1)}%</td><td class="${lucro>=0?'ok':'bad'}">${fR(lucro)}</td></tr>`;
   }).join('') + `<tr class="tot"><td>TOTAL</td><td>${fN(totalUnid)}</td><td></td><td>${fR(round2(totalReceita/Math.max(1,totalUnid)))}</td><td class="${totalMargemProducao>=0?'ok':'bad'}">${fR(round2(totalMargemProducao/Math.max(1,totalUnid)))}</td><td class="${(totalReceita>0?totalMargemProducao/totalReceita*100:0)>=20?'ok':totalMargemProducao>=0?'warn':'bad'}">${totalReceita>0?(totalMargemProducao/totalReceita*100).toFixed(1)+'%':'—'}</td><td class="${totalMargemProducao>=0?'ok':'bad'}">${fR(totalMargemProducao)}</td></tr>`;
 
   // Indicadores dos produtos efetivamente produzidos no período
@@ -7303,7 +7303,7 @@ function gerarRelPDF() {
       const custoUn=qtd>0?round2((v.ins+v.mo)/qtd):0,vendaUn=qtd>0?round2(v.rec/qtd):0;
       const margemUn=round2(vendaUn-custoUn),margemTotal=round2(v.rec-v.ins-v.mo);
       const mg=vendaUn>0?round2(margemUn/vendaUn*100):0;
-      return `<tr><td>${pr?.nome||'?'}</td><td>${v.producoes}</td><td>${fN(qtd)}</td><td>${fN(v.hh,1)}</td><td>${fR(insUn)}</td><td>${fR(moUn)}</td><td>${fR(custoUn)}</td><td>${fR(vendaUn)}</td><td class="${margemUn>=0?'ok':'bad'}">${fR(margemUn)}</td><td class="${mg>=20?'ok':mg>=0?'warn':'bad'}">${mg.toFixed(1)}%</td><td class="${margemTotal>=0?'ok':'bad'}">${fR(margemTotal)}</td></tr>`;
+      return `<tr><td>${esc(pr?.nome||'?')}</td><td>${v.producoes}</td><td>${fN(qtd)}</td><td>${fN(v.hh,1)}</td><td>${fR(insUn)}</td><td>${fR(moUn)}</td><td>${fR(custoUn)}</td><td>${fR(vendaUn)}</td><td class="${margemUn>=0?'ok':'bad'}">${fR(margemUn)}</td><td class="${mg>=20?'ok':mg>=0?'warn':'bad'}">${mg.toFixed(1)}%</td><td class="${margemTotal>=0?'ok':'bad'}">${fR(margemTotal)}</td></tr>`;
     }).join('');
   const totalHH=round4(prods.reduce((a,p)=>a+(Number(p.homemHora)||0),0));
   const indicadoresTotais=`<tr class="tot"><td>TOTAL</td><td>${prods.length}</td><td>${fN(totalUnid)}</td><td>${fN(totalHH,1)}</td><td>${totalUnid>0?fR(round2(totalCustoIns/totalUnid)):'—'}</td><td>${totalUnid>0?fR(round2(totalCustoMO/totalUnid)):'—'}</td><td>${totalUnid>0?fR(round2(totalCusto/totalUnid)):'—'}</td><td>${totalUnid>0?fR(round2(totalReceita/totalUnid)):'—'}</td><td class="${totalMargemProducao>=0?'ok':'bad'}">${totalUnid>0?fR(round2(totalMargemProducao/totalUnid)):'—'}</td><td>${totalReceita>0?round2(totalMargemProducao/totalReceita*100).toFixed(1)+'%':'—'}</td><td class="${totalMargemProducao>=0?'ok':'bad'}">${fR(totalMargemProducao)}</td></tr>`;
@@ -7316,7 +7316,7 @@ function gerarRelPDF() {
     const custoDiretoUn=q>0?round2(custoDiretoTotal/q):0;
     const margemUn=round2(vp-custoDiretoUn), margemTotal=round2(margemUn*q);
     const mg=vp>0?round2(margemUn/vp*100):0;
-    return `<tr><td>${p.data}</td><td>${pr?.nome||'?'}</td><td>${fN(q)}</td><td>${fR(custoDiretoUn)}</td><td>${fR(vp)}</td><td class="${margemUn>=0?'ok':'bad'}">${fR(margemUn)}</td><td class="${mg>=20?'ok':mg>=0?'warn':'bad'}">${mg.toFixed(1)}%</td><td class="${margemTotal>=0?'ok':'bad'}">${fR(margemTotal)}</td></tr>`;
+    return `<tr><td>${p.data}</td><td>${esc(pr?.nome||'?')}</td><td>${fN(q)}</td><td>${fR(custoDiretoUn)}</td><td>${fR(vp)}</td><td class="${margemUn>=0?'ok':'bad'}">${fR(margemUn)}</td><td class="${mg>=20?'ok':mg>=0?'warn':'bad'}">${mg.toFixed(1)}%</td><td class="${margemTotal>=0?'ok':'bad'}">${fR(margemTotal)}</td></tr>`;
   }).join('');
   const u2=prods.reduce((a,p)=>a+(p.qtd||0),0);
   const ins2=prods.reduce((a,p)=>a+(p.custoInsTotal||0),0), mo2=prods.reduce((a,p)=>a+(p.custoMODia||0),0);
